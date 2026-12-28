@@ -1,0 +1,33 @@
+// atto-node: Atto contract fixture — NOT_EXECUTED.
+//
+// The org language policy (README.md) names Rust and Atto as the only
+// implementation and testing languages. tests/model.rs carries the Rust
+// contract model; this file mirrors the same rules in Atto. The Atto
+// backend for this repo has not been verified yet, so every case here is
+// NOT_EXECUTED until a backend lands and this file actually runs. Skipped
+// cases never count as passing.
+use namespace node;
+
+// Positive: startup validates before serving. A node with an invalid
+// configuration never reaches the serving state.
+pub fnc serves(int config_valid) -> bool {
+  return config_valid == 1;
+}
+
+// Positive: shutdown drains. A draining node finishes in-flight work
+// before stopping; a drain is not a kill.
+pub fnc drains_before_stop(int in_flight_done) -> bool {
+  return in_flight_done == 1;
+}
+
+// Negative: a duplicate node id is rejected. Two nodes with the same
+// identity cannot both join.
+pub fnc unique_id(int id_taken) -> bool {
+  return id_taken == 0;
+}
+
+// Positive: a restart resumes from durable state. The restarted node
+// picks up where it left off; state is not lost with the process.
+pub fnc resumes(int durable_state_found) -> bool {
+  return durable_state_found == 1;
+}
