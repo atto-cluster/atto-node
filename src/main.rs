@@ -131,18 +131,29 @@ fn main() -> Result<()> {
         _ => return Err("unknown mode".into()),
     });
     println!("{}", listener.local_addr()?);
-    let mut tasks: Vec<thread::JoinHandle<()>> = vec![];
+    let mut tasks: Vec<(std::net::TcpStream, thread::JoinHandle<()>)> = vec![];
     while !stop.load(Ordering::Acquire) {
-        tasks.retain(|t| !t.is_finished());
+        let mut i = 0;
+        while i < tasks.len() {
+            if tasks[i].1.is_finished() {
+                let (_, t) = tasks.swap_remove(i);
+                t.join().map_err(|_| "session panic")?;
+            } else {
+                i += 1;
+            }
+        }
         match listener.accept() {
             Ok((sock, _)) if tasks.len() < 64 => {
                 sock.set_nonblocking(false)?;
                 let (tls, r, s) = (tls.clone(), role.clone(), stop.clone());
-                tasks.push(thread::Builder::new().spawn(move || {
-                    if let Ok(peer) = tls.accept(sock) {
-                        let _ = session(peer, &r, &s);
-                    }
-                })?);
+                tasks.push((
+                    sock.try_clone()?,
+                    thread::Builder::new().spawn(move || {
+                        if let Ok(peer) = tls.accept(sock) {
+                            let _ = session(peer, &r, &s);
+                        }
+                    })?,
+                ));
             }
             Ok(_) => {}
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -153,7 +164,11 @@ fn main() -> Result<()> {
     }
     drop(listener);
     drop(role);
-    for t in tasks {
+    // Interrupt only inbound reads. Admitted operations retain their reply path.
+    for (socket, _) in &tasks {
+        let _ = socket.shutdown(std::net::Shutdown::Read);
+    }
+    for (_, t) in tasks {
         t.join().map_err(|_| "session panic")?;
     }
     if let Some(t) = worker {

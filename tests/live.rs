@@ -108,3 +108,34 @@ fn live_delivery_and_fencing() {
     let db = atto_streams::Log::activate(&dir.join("counter.db"), 4, 14).unwrap();
     assert_eq!(db.total().unwrap(), 15);
 }
+
+#[cfg(unix)]
+#[test]
+fn terminate_while_peer_is_idle() {
+    use nix::{
+        sys::signal::{kill, Signal},
+        unistd::Pid,
+    };
+    use std::time::{Duration, Instant};
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path();
+    let (ca, s, sk, c, ck) = credentials();
+    for (name, b) in [("ca", &ca), ("server", &s), ("key", &sk), ("allowed", &c)] {
+        fs::write(dir.join(format!("{name}.der")), b).unwrap();
+    }
+    let mut owner = launch(dir, ["owner", "1", "11", "counter.db"]);
+    let mut peer = atto_transport::connect(owner.1, "localhost".into(), ca, c, ck).unwrap();
+    send(&mut peer, 1, 1, 8, Kind::Processed);
+    let start = Instant::now();
+    kill(Pid::from_raw(owner.0.id() as i32), Signal::SIGTERM).unwrap();
+    loop {
+        if let Some(status) = owner.0.try_wait().unwrap() {
+            assert!(status.success());
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(3));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let db = atto_streams::Log::activate(&dir.join("counter.db"), 2, 12).unwrap();
+    assert_eq!(db.total().unwrap(), 8);
+}
