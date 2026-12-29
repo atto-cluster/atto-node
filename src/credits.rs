@@ -28,7 +28,7 @@ pub fn serve(
     while !stop.load(Ordering::Acquire) {
         let header = Request::read(1, &mut *stream)?;
         let f = &header.frame;
-        if header.cancel || !f.payload.is_empty() || f.sender != 2 || f.actor != 3 {
+        if header.cancel || !matches!(f.payload.len(), 0 | 8) || f.sender != 2 || f.actor != 3 {
             return Err("invalid reservation".into());
         }
         if f.incarnation != inc {
@@ -52,29 +52,38 @@ pub fn serve(
         if stop.load(Ordering::Acquire) {
             return Err("draining".into());
         }
-        status(stream, 0)?;
-        let mut body = Request::read(1, &mut *stream)?;
-        let bytes = std::mem::take(&mut body.frame.payload);
-        if body.frame != *f || body.deadline_ms != header.deadline_ms {
-            return Err("delivery identity changed".into());
-        }
-        if stop.load(Ordering::Acquire) {
-            return Err("draining".into());
-        }
-        if header.expired(now()) || Instant::now() >= limit {
-            drop(slot);
-            status(stream, 1)?;
-            continue;
-        }
-        if body.cancel {
-            if !body.cancels(&header, now()) {
-                return Err("invalid cancellation".into());
+        let value = if f.payload.is_empty() {
+            status(stream, 0)?;
+            let mut body = Request::read(1, &mut *stream)?;
+            let bytes = std::mem::take(&mut body.frame.payload);
+            if body.frame != *f || body.deadline_ms != header.deadline_ms {
+                return Err("delivery identity changed".into());
             }
-            drop(slot);
-            status(stream, 3)?;
-            continue;
-        }
-        let value = u64::from_be_bytes(bytes.as_slice().try_into()?);
+            if stop.load(Ordering::Acquire) {
+                return Err("draining".into());
+            }
+            if header.expired(now()) || Instant::now() >= limit {
+                drop(slot);
+                status(stream, 1)?;
+                continue;
+            }
+            if body.cancel {
+                if !body.cancels(&header, now()) {
+                    return Err("invalid cancellation".into());
+                }
+                drop(slot);
+                status(stream, 3)?;
+                continue;
+            }
+            u64::from_be_bytes(bytes.as_slice().try_into()?)
+        } else {
+            if header.expired(now()) || Instant::now() >= limit {
+                drop(slot);
+                status(stream, 1)?;
+                continue;
+            }
+            u64::from_be_bytes(f.payload.as_slice().try_into()?)
+        };
         let reply = slot
             .commit((inc, f.correlation, value, header.deadline_ms))
             .map_err(|_| "mailbox stopped")?;
