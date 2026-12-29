@@ -18,9 +18,11 @@ use std::{
     thread,
     time::Duration,
 };
-type Inbox = Mailbox<(u64, u64, u64), Option<Kind>>;
+mod credits;
+type Inbox = Mailbox<(u64, u64, u64, u64), Option<Kind>>;
 enum Role {
     Owner(Inbox),
+    Credit(Inbox, u64),
     Relay(String, String, String),
 }
 
@@ -38,7 +40,7 @@ fn deliver(stream: &mut (impl Read + Write), inbox: &Inbox, stop: &AtomicBool) -
         return Err("unsupported request".into());
     }
     let value = u64::from_be_bytes(f.payload.as_slice().try_into()?);
-    f.kind = match inbox.submit(f.epoch, 8, (f.incarnation, f.correlation, value)) {
+    f.kind = match inbox.submit(f.epoch, 8, (f.incarnation, f.correlation, value, u64::MAX)) {
         Ok(rx) => rx.recv()?.ok_or("unconfirmed or conflicting effect")?,
         Err(Refused::Admission(Error::Stale)) => Kind::Stale,
         Err(Refused::Admission(Error::Full)) => Kind::Full,
@@ -50,6 +52,7 @@ fn deliver(stream: &mut (impl Read + Write), inbox: &Inbox, stop: &AtomicBool) -
 }
 fn session(mut stream: impl Read + Write, role: &Role, stop: &AtomicBool) -> Result<()> {
     match role {
+        Role::Credit(m, inc) => credits::serve(&mut stream, m, *inc, stop)?,
         Role::Owner(m) => {
             while !stop.load(Ordering::Acquire) {
                 deliver(&mut stream, m, stop)?
@@ -98,7 +101,7 @@ fn main() -> Result<()> {
     ctrlc::set_handler(move || signal.store(true, Ordering::Release))?;
     let mut worker = None;
     let role = Arc::new(match a[1].as_str() {
-        "owner" => {
+        "owner" | "owner-v2" => {
             let epoch = a[4].parse()?;
             let incarnation = a[5].parse()?;
             let mut registry = Registry::default();
@@ -114,7 +117,10 @@ fn main() -> Result<()> {
                 return Err("invalid grant".into());
             }
             let mut log = Log::activate(a[6].as_ref(), epoch, incarnation)?;
-            let (m, handle) = Mailbox::start(epoch, 16, 128, move |(inc, id, value)| {
+            let (m, handle) = Mailbox::start(epoch, 16, 128, move |(inc, id, value, deadline)| {
+                if credits::now() >= deadline {
+                    return Some(Kind::Full);
+                }
                 if !registry.accepts(3, 1, inc, epoch, 0) {
                     return Some(Kind::Stale);
                 }
@@ -125,7 +131,11 @@ fn main() -> Result<()> {
                 }
             });
             worker = Some(handle);
-            Role::Owner(m)
+            if a[1] == "owner-v2" {
+                Role::Credit(m, incarnation)
+            } else {
+                Role::Owner(m)
+            }
         }
         "relay" => Role::Relay(a[4].clone(), a[5].clone(), a[6].clone()),
         _ => return Err("unknown mode".into()),
