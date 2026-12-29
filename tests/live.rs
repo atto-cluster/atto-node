@@ -212,6 +212,16 @@ fn credit_wait_cancel_and_deadline() {
     send.frame.payload = 17u64.to_be_bytes().to_vec();
     send.write(1, &mut peers[16]).unwrap();
     check(&mut peers[16], 4);
+    let mut inline = header(18);
+    inline.frame.payload = 8u64.to_be_bytes().to_vec();
+    inline.write(1, &mut peers[0]).unwrap();
+    check(&mut peers[0], 4);
+    inline.write(1, &mut peers[0]).unwrap();
+    check(&mut peers[0], 4);
+    inline.frame.correlation = 19;
+    inline.deadline_ms = 1;
+    inline.write(1, &mut peers[0]).unwrap();
+    check(&mut peers[0], 1);
     let mut wrong = header(2);
     wrong.frame.correlation = 3;
     wrong.frame.payload = 9u64.to_be_bytes().to_vec();
@@ -220,5 +230,5 @@ fn credit_wait_cancel_and_deadline() {
     drop(peers);
     drop(owner);
     let log = atto_streams::Log::activate(&dir.join("counter.db"), 2, 12).unwrap();
-    assert_eq!(log.total().unwrap(), 17);
+    assert_eq!(log.total().unwrap(), 25);
 }
