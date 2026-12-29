@@ -3,3 +3,17 @@ name = "atto-node"
 version = "0.1.0"
 edition = "2021"
 publish = false
+
+[dependencies]
+atto-messaging = { git = "https://github.com/atto-cluster/atto-messaging.git", rev = "3c8a8278834c758d13c63eda64ed704334b26fad" }
+atto-registry = { git = "https://github.com/atto-cluster/atto-registry.git", rev = "7a0f782e332d2f259325a8e6af1a49c6f84ea57f" }
+atto-streams = { git = "https://github.com/atto-cluster/atto-streams.git", rev = "dd74f7ffd5b3206ce4c723a89416a273d6f80366" }
+atto-transport = { git = "https://github.com/atto-cluster/atto-transport.git", rev = "955820375a4bcb0cfe66d596007360da567f4e7b" }
+atto-wire = { git = "https://github.com/atto-cluster/atto-wire.git", rev = "aab6ab0dd1571da40d1ad1b95183947416786fa3" }
+atto-broker = { git = "https://github.com/atto-cluster/atto-broker.git", rev = "dc87bff4b54b866a7b05a77638052f6c397b427d" }
+ctrlc = { version = "3", features = ["termination"] }
+
+[dev-dependencies]
+rcgen = "0.13"
+tempfile = "3"
+time = "=0.3.44"
