@@ -139,3 +139,86 @@ fn terminate_while_peer_is_idle() {
     let db = atto_streams::Log::activate(&dir.join("counter.db"), 2, 12).unwrap();
     assert_eq!(db.total().unwrap(), 8);
 }
+
+#[test]
+fn credit_wait_cancel_and_deadline() {
+    use atto_wire::v2::{Offer, Request};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path();
+    let (ca, s, sk, c, ck) = credentials();
+    for (name, b) in [("ca", &ca), ("server", &s), ("key", &sk), ("allowed", &c)] {
+        fs::write(dir.join(format!("{name}.der")), b).unwrap();
+    }
+    let owner = launch(dir, ["owner-v2", "1", "11", "counter.db"]);
+    let connect = || {
+        let mut peer = atto_transport::connect(
+            owner.1,
+            "localhost".into(),
+            ca.clone(),
+            c.clone(),
+            ck.clone(),
+        )
+        .unwrap();
+        let offer = Offer {
+            min: 2,
+            max: 2,
+            schema: 1,
+        };
+        offer.write(&mut peer).unwrap();
+        assert_eq!(Offer::read(&mut peer).unwrap(), offer);
+        peer
+    };
+    let mut peers = (0..17).map(|_| connect()).collect::<Vec<_>>();
+    let deadline = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+        + 4000;
+    let header = |id| Request {
+        cancel: false,
+        deadline_ms: deadline,
+        frame: Frame {
+            kind: Kind::Send,
+            schema: 1,
+            actor: 3,
+            sender: 2,
+            epoch: 1,
+            incarnation: 11,
+            correlation: id,
+            payload: vec![],
+        },
+    };
+    fn check(s: &mut impl Read, code: u8) {
+        let mut b = [0];
+        s.read_exact(&mut b).unwrap();
+        assert_eq!(b, [code])
+    }
+    let mut expired = header(17);
+    expired.deadline_ms = 1;
+    expired.write(1, &mut peers[16]).unwrap();
+    check(&mut peers[16], 1);
+    for i in 0..16 {
+        header(i + 1).write(1, &mut peers[i as usize]).unwrap();
+        check(&mut peers[i as usize], 0);
+    }
+    header(17).write(1, &mut peers[16]).unwrap();
+    let mut cancel = header(1);
+    cancel.cancel = true;
+    cancel.write(1, &mut peers[0]).unwrap();
+    check(&mut peers[0], 3);
+    check(&mut peers[16], 0);
+    let mut send = header(17);
+    send.frame.payload = 17u64.to_be_bytes().to_vec();
+    send.write(1, &mut peers[16]).unwrap();
+    check(&mut peers[16], 4);
+    let mut wrong = header(2);
+    wrong.frame.correlation = 3;
+    wrong.frame.payload = 9u64.to_be_bytes().to_vec();
+    wrong.write(1, &mut peers[1]).unwrap();
+    assert!(peers[1].read_exact(&mut [0]).is_err());
+    drop(peers);
+    drop(owner);
+    let log = atto_streams::Log::activate(&dir.join("counter.db"), 2, 12).unwrap();
+    assert_eq!(log.total().unwrap(), 17);
+}

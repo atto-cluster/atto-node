@@ -5,11 +5,11 @@ edition = "2021"
 publish = false
 
 [dependencies]
-atto-messaging = { git = "https://github.com/atto-cluster/atto-messaging.git", rev = "3c8a8278834c758d13c63eda64ed704334b26fad" }
+atto-messaging = { git = "https://github.com/atto-cluster/atto-messaging.git", rev = "8d244c6119e0cef19f1d9e5eab4d573f7978d2e3" }
 atto-registry = { git = "https://github.com/atto-cluster/atto-registry.git", rev = "7a0f782e332d2f259325a8e6af1a49c6f84ea57f" }
 atto-streams = { git = "https://github.com/atto-cluster/atto-streams.git", rev = "dd74f7ffd5b3206ce4c723a89416a273d6f80366" }
 atto-transport = { git = "https://github.com/atto-cluster/atto-transport.git", rev = "42e4d1dc8ec2fb158a16178f4ca4337b7fbe5b34" }
-atto-wire = { git = "https://github.com/atto-cluster/atto-wire.git", rev = "aab6ab0dd1571da40d1ad1b95183947416786fa3" }
+atto-wire = { git = "https://github.com/atto-cluster/atto-wire.git", rev = "28f0783f0f97efb382ed46fd143a8f6f8358c1d5" }
 atto-broker = { git = "https://github.com/atto-cluster/atto-broker.git", rev = "dc87bff4b54b866a7b05a77638052f6c397b427d" }
 ctrlc = { version = "3", features = ["termination"] }
 
