@@ -1,7 +1,6 @@
 name: Pinned scalar qualification
 on:
-  push:
-    branches: [cluster/mirror]
+  pull_request:
 permissions:
   contents: read
 jobs:
