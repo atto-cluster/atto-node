@@ -91,3 +91,52 @@ impl<A: Actor> Virtual<A> {
         true
     }
 }
+
+impl<A: Actor> Virtual<A> {
+    /// A canonical single-key image including the last accepted delivery.
+    /// Authority to publish it must come from a committed source barrier.
+    pub fn export_one(&self, id: u64) -> Option<Vec<u8>> {
+        let mut single = Self::default();
+        single.records.insert(id, self.records.get(&id)?.clone());
+        Some(single.image())
+    }
+
+    /// Fail closed on collisions, foreign keys, invalid schemas and exhaustion.
+    /// The destination never inherits the source's activation cache.
+    pub fn install_one(&mut self, id: u64, image: &[u8]) -> bool {
+        if self.records.contains_key(&id) || image.len() > LIMIT { return false; }
+        let mut single = Self::default();
+        if !single.restore(image) || single.records.len() != 1 { return false; }
+        let Some(record) = single.records.remove(&id) else { return false };
+        let used: usize = self.records.values().map(|r| 12 + r.len()).sum();
+        if used + image.len() > LIMIT { return false; }
+        self.passivate();
+        self.records.insert(id, record);
+        true
+    }
+}
+
+#[test]
+fn record_transfer_preserves_receipts_and_rejects_overwrite() {
+    use crate::guest::{Program, Reducer};
+    struct Fold;
+    impl Program for Fold {
+        const SCHEMA: u64 = 701;
+        const SOURCE: &'static str = include_str!("../guests/fold.atto");
+    }
+    let mut src = Virtual::<Reducer<Fold>>::default();
+    let mut dst = Virtual::<Reducer<Fold>>::default();
+    assert_eq!(src.deliver(8, 1, 11), Outcome::Applied);
+    assert_eq!(src.deliver(10, 1, 2), Outcome::Applied);
+    let image = src.export_one(8).unwrap();
+    assert!(!dst.install_one(8, &src.image()));
+    assert!(!dst.install_one(10, &image));
+    for n in 0..image.len() { assert!(!dst.install_one(8, &image[..n])); }
+    assert!(dst.install_one(8, &image));
+    assert_eq!(dst.deliver(8, 1, 11), Outcome::Duplicate);
+    assert_eq!(dst.deliver(8, 1, 12), Outcome::Rejected);
+    assert_eq!(dst.deliver(8, 2, 3), Outcome::Applied);
+    assert!(!dst.install_one(8, &image));
+    assert_eq!(dst.state(8).unwrap(), 25u64.to_be_bytes());
+    assert_eq!(src.state(8).unwrap(), 11u64.to_be_bytes());
+}
