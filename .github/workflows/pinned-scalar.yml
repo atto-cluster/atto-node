@@ -1,0 +1,20 @@
+name: Pinned scalar qualification
+on:
+  push:
+    branches: [cluster/mirror]
+permissions:
+  contents: read
+jobs:
+  compiler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: git init compiler
+      - working-directory: compiler
+        run: git fetch --depth=1 https://github.com/atto-lang/atto-source.rust.git 8e5bdc90a7e2914650b89ef15c829192f34913e5
+      - working-directory: compiler
+        run: git checkout --detach 8e5bdc90a7e2914650b89ef15c829192f34913e5
+      - working-directory: compiler
+        run: git rev-parse HEAD HEAD^{tree}
+      - working-directory: compiler
+        run: cargo test --locked --all-targets
