@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
-atto-rust = { git = "https://github.com/atto-lang/atto-source.rust.git", rev = "0a44c269524eb2c6b2ddd3eff62da7ff56e3b9bb" }
+atto-rust = { git = "https://github.com/atto-lang/atto-source.rust.git", rev = "8e5bdc90a7e2914650b89ef15c829192f34913e5" }
 atto-messaging = { git = "https://github.com/atto-cluster/atto-messaging.git", rev = "8d244c6119e0cef19f1d9e5eab4d573f7978d2e3" }
 atto-registry = { git = "https://github.com/atto-cluster/atto-registry.git", rev = "7a0f782e332d2f259325a8e6af1a49c6f84ea57f" }
 atto-streams = { git = "https://github.com/atto-cluster/atto-streams.git", rev = "dd74f7ffd5b3206ce4c723a89416a273d6f80366" }
