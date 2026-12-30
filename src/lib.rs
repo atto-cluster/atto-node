@@ -113,3 +113,5 @@ impl Host {
 }
 
 pub mod guest;
+
+pub mod virtual_actor;
